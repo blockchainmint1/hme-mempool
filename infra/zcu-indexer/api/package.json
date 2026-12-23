@@ -1,0 +1,22 @@
+{
+  "name": "zcu-indexer-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --enable-source-maps dist/index.js",
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "cbor-x": "^1.6.9",
+    "pg": "^8.23.1",
+    "solc": "^0.8.39"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/pg": "^8.23.1",
+    "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "tmp": "^0.2.7"
+  }
+}

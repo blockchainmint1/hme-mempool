@@ -1,0 +1,36 @@
+# systemd unit for the Honest Money Mempool.
+#
+#   sudo cp deploy/hme-mempool.service /etc/systemd/system/
+#   sudo cp .env.example /etc/hme-mempool.env   # then fill in, chmod 600
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now hme-mempool
+#
+# After each new build: sudo systemctl restart hme-mempool
+#
+# Adjust User, WorkingDirectory and the node path to match the box.
+
+[Unit]
+Description=Honest Money Mempool (TXC, ISK, ZCU)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mempool
+WorkingDirectory=/opt/hme-mempool
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3001
+EnvironmentFile=-/etc/hme-mempool.env
+ExecStart=/usr/bin/node .output/server/index.mjs
+Restart=always
+RestartSec=2
+
+# The app reads chain data over the network and writes nothing to disk.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

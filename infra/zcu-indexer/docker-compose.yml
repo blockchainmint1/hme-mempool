@@ -1,0 +1,131 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-zcu}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-zcu_index}
+      # Deterministic collation so index ordering never shifts under us.
+      POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8"
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-zcu} -d ${POSTGRES_DB:-zcu_index}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # Not published to the host: only the other containers reach it.
+    expose:
+      - "5432"
+
+  indexer:
+    build: ./indexer
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-zcu}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-zcu_index}
+      ZCU_RPC_URL: ${ZCU_RPC_URL:-https://node-zcu.honest.money}
+      BATCH_SIZE: ${BATCH_SIZE:-50}
+      POLL_MS: ${POLL_MS:-5000}
+      BALANCE_INTERVAL_MS: ${BALANCE_INTERVAL_MS:-60000}
+      REORG_DEPTH: ${REORG_DEPTH:-12}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  balance-history:
+    profiles: ["balance-history"]
+    build: ./indexer
+    command: ["node", "--max-old-space-size=256", "dist/balance-history-worker.js"]
+    restart: "no"
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 64
+    read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-zcu}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-zcu_index}
+      PG_POOL_MAX: 2
+      BALANCE_ARCHIVE_RPC_URL: ${BALANCE_ARCHIVE_RPC_URL:-}
+      BALANCE_ARCHIVE_RPC_TOKEN: ${BALANCE_ARCHIVE_RPC_TOKEN:-}
+      BALANCE_REPLAY_NETWORK_MS: ${BALANCE_REPLAY_NETWORK_MS:-30000}
+      BALANCE_GENESIS_FILE: /history/genesis.json
+      BALANCE_GENESIS_SHA256: ${BALANCE_GENESIS_SHA256:-}
+    volumes:
+      - ./data/balance-history/genesis.json:/history/genesis.json:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  api:
+    build: ./api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-zcu}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-zcu_index}
+      API_TOKEN: ${API_TOKEN:?API_TOKEN is required}
+      ZCU_RPC_URL: ${ZCU_RPC_URL:-https://node-zcu.honest.money}
+      VERIFIER_URL: http://verifier:8081
+      PORT: 8080
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  verifier:
+    build: ./api
+    command: ["node", "dist/compiler-service.js"]
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 64
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m
+    environment:
+      API_TOKEN: ${API_TOKEN:?API_TOKEN is required}
+    expose:
+      - "8081"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./data/certbot/conf:/etc/letsencrypt:ro
+      - ./data/certbot/www:/var/www/certbot:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
