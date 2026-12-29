@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { classifyQuery, directHit, hitPath, type SearchResult } from "../src/lib/search";
+import {
+  canonicalUtxoAddress,
+  classifyQuery,
+  directHit,
+  hitPath,
+  type SearchResult,
+} from "../src/lib/search";
 import { ISK, TXC } from "../src/lib/chains";
 
 const hex64 = "ab".repeat(32);
@@ -64,5 +70,23 @@ describe("directHit", () => {
   test("paths are chain-prefixed", () => {
     expect(hitPath({ chain: "zcu", type: "tx", id: "0xabc" })).toBe("/zcu/tx/0xabc");
     expect(hitPath({ chain: "txc", type: "address", id: "Tabc" })).toBe("/txc/address/Tabc");
+  });
+});
+
+describe("address spelling", () => {
+  test("base58 addresses keep their case, even when they look like a prefix", () => {
+    // Regression: "Tv1…" was mistaken for bech32 and lowercased, so the
+    // address page showed an empty wallet.
+    const a = "Tv1bJeXKh8chgpcFwfvVQDqQT6hNuRS72E";
+    expect(canonicalUtxoAddress(a, "txc")).toBe(a);
+    expect(canonicalUtxoAddress("Txc1bJeXKh8chgpcFwfvVQDqQT6hNuRS7", "txc")).toBe(
+      "Txc1bJeXKh8chgpcFwfvVQDqQT6hNuRS7",
+    );
+  });
+  test("an all-capitals bech32 address is lowercased", () => {
+    expect(canonicalUtxoAddress("TXC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7K", "txc")).toBe(
+      "txc1qw508d6qejxtdg4y5r3zarvary0c5xw7k",
+    );
+    expect(canonicalUtxoAddress("isk1qabc", "isk")).toBe("isk1qabc");
   });
 });

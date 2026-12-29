@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { UTXO_CHAINS, type ChainId, type UtxoChainId } from "./chains";
 import {
+  canonicalUtxoAddress,
   classifyQuery,
   MAX_QUERY_LENGTH,
   type Classified,
@@ -58,8 +59,7 @@ interface UtxoTx {
 async function searchUtxo(chain: UtxoChainId, c: Classified): Promise<ChainOutcome> {
   const base = `${backendUrl(UTXO_CHAINS[chain])}/v1`;
   if (c.kind === "address") {
-    // bech32 addresses are canonically lowercase.
-    const id = /^[a-z]{2,5}1/i.test(c.query) ? c.query.toLowerCase() : c.query;
+    const id = canonicalUtxoAddress(c.query, UTXO_CHAINS[chain].bech32Hrp);
     return { hits: [{ chain, type: "address", id }], down: false };
   }
   if (c.kind === "height") {

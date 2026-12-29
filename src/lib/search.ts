@@ -101,3 +101,15 @@ export function describeQuery(c: Classified, names: Record<ChainId, string>): st
       return null;
   }
 }
+
+/**
+ * The canonical spelling of a UTXO address. Base58 is case-sensitive and is
+ * returned untouched; only a bech32 address typed entirely in capitals
+ * (as QR codes encode it) is lowercased.
+ */
+export function canonicalUtxoAddress(address: string, bech32Hrp: string): string {
+  const upper = address === address.toUpperCase();
+  return upper && address.toLowerCase().startsWith(`${bech32Hrp}1`)
+    ? address.toLowerCase()
+    : address;
+}
